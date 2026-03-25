@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Graph Solver</title>
+  <style>
+    :root {
+      --bg: #f7f8fb;
+      --card: #ffffff;
+      --border: #d7dce5;
+      --text: #1c2430;
+      --muted: #5c6777;
+      --accent: #2c6bed;
+      --danger: #c23b3b;
+      --ok: #1f8b4c;
+      --edge: #6b7280;
+      --highlight: #e67e22;
+      --tree: #16a34a;
+      --path: #2563eb;
+      --warn: #b45309;
+    }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 320px 1fr 340px;
+      gap: 16px;
+      padding: 16px;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+      overflow: auto;
+    }
+    h1, h2, h3 {
+      margin: 0 0 10px;
+    }
+    h1 { font-size: 22px; }
+    h2 { font-size: 17px; }
+    h3 { font-size: 15px; }
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
+    .group { margin-bottom: 14px; }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    button, input, select {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      background: white;
+      box-sizing: border-box;
+    }
+    button {
+      cursor: pointer;
+      background: #fff;
+    }
+    button.primary {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+    button.danger {
+      color: white;
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+    button.ghost {
+      background: #f5f7fb;
+    }
+    .full { width: 100%; }
+    .canvas-wrap {
+      position: relative;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      min-height: 700px;
+    }
+    #bgImage {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #fafafa;
+      pointer-events: none;
+      opacity: 0.55;
+    }
+    svg {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 700px;
+      background: transparent;
+    }
+    .legend {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #eef3ff;
+      color: #234;
+      font-size: 12px;
+      margin-right: 6px;
+      margin-bottom: 6px;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      background: #f6f8fc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      margin: 0;
+    }
+    .note {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .status-ok { color: var(--ok); font-weight: bold; }
+    .status-no { color: var(--danger); font-weight: bold; }
+    .status-warn { color: var(--warn); font-weight: bold; }
+    .small { font-size: 12px; color: var(--muted); }
+    label { font-size: 13px; color: var(--muted); }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="panel">
+      <h1>Interactive Graph Solver</h1>
+      <div class="sub">Reference solution (MVP). Upload a PNG, reconstruct the graph manually on top of it, then run algorithms and visualize results.</div>
+
+      <div class="group">
+        <h2>1. Background image</h2>
+        <input id="imageInput" class="full" type="file" accept="image/png,image/*" />
+      </div>
+
+      <div class="group">
+        <h2>2. Build graph</h2>
+        <div class="row">
+          <button id="modeVertex" class="primary">Add vertex</button>
+          <button id="modeEdge">Add edge</button>
+          <button id="modeMove">Move</button>
+          <button id="modeDelete">Delete</button>
+        </div>
+        <div class="row">
+          <label>Edge weight</label>
+          <input id="weightInput" type="number" min="0" step="1" value="1" style="width:100px;" />
+        </div>
+        <div class="row">
+          <button id="clearGraph" class="danger">Clear graph</button>
+          <button id="loadSample" class="ghost">Load sample graph</button>
+        </div>
+        <div class="note">
+          Add vertex: click empty space.<br/>
+          Add edge: click two vertices.<br/>
+          Move: drag a vertex.<br/>
+          Delete: click a vertex or edge.<br/>
+          This reference solution uses <b>undirected weighted graphs</b>.
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>3. Graph controls</h2>
+        <div class="two-col">
+          <div>
+            <label>Start vertex</label>
+            <select id="startSelect" class="full"></select>
+          </div>
+          <div>
+            <label>End vertex</label>
+            <select id="endSelect" class="full"></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>4. Algorithms</h2>
+        <div class="row"><button class="algoBtn full" data-algo="bfs">Run BFS</button></div>
+        <div class="row"><button class="algoBtn full" data-algo="dfs">Run DFS</button></div>
+        <div class="row"><button class="algoBtn full" data-algo="shortest">Run shortest path</button></div>
+        <div class="row"><button class="algoBtn full" data-algo="mst">Run MST</button></div>
+        <div class="row"><button class="algoBtn full" data-algo="euler">Run Euler check</button></div>
+        <div class="row"><button class="algoBtn full" data-algo="hamilton">Run Hamilton check</button></div>
+      </div>
+
+      <div class="group">
+        <h2>5. Summary</h2>
+        <div id="stats" class="legend"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Canvas</h2>
+      <div class="sub">The PNG is displayed in the background. Reconstruct the graph on top of it.</div>
+      <div class="canvas-wrap">
+        <img id="bgImage" alt="Uploaded graph background" />
+        <svg id="svg" viewBox="0 0 1000 700"></svg>
+      </div>
+      <div class="legend">
+        <span class="pill">Gray = normal edges</span>
+        <span class="pill">Blue = shortest path</span>
+        <span class="pill">Green = MST / traversal tree edges</span>
+        <span class="pill">Orange = Euler / Hamilton walk edges</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Output</h2>
+      <div class="sub">The app reports whether the chosen algorithm is applicable, and if so, shows a valid result.</div>
+      <pre id="output">Build or load a graph, then run an algorithm.</pre>
+    </div>
+  </div>
+
+  <script>
+    const svg = document.getElementById('svg');
+    const output = document.getElementById('output');
+    const stats = document.getElementById('stats');
+    const startSelect = document.getElementById('startSelect');
+    const endSelect = document.getElementById('endSelect');
+    const weightInput = document.getElementById('weightInput');
+    const imageInput = document.getElementById('imageInput');
+    const bgImage = document.getElementById('bgImage');
+
+    let mode = 'vertex';
+    let vertices = [];
+    let edges = [];
+    let nextVertexId = 1;
+    let pendingEdgeVertex = null;
+    let draggingId = null;
+    let dragOffset = {x: 0, y: 0};
+    let highlightedEdges = new Set();
+    let edgeStyles = new Map();
+    let highlightedVertices = new Map();
+
+    function edgeKey(u, v, idx = null) {
+      const a = Math.min(u, v);
+      const b = Math.max(u, v);
+      return idx === null ? `${a}-${b}` : `${a}-${b}-${idx}`;
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      document.getElementById('modeVertex').className = newMode === 'vertex' ? 'primary' : '';
+      document.getElementById('modeEdge').className = newMode === 'edge' ? 'primary' : '';
+      document.getElementById('modeMove').className = newMode === 'move' ? 'primary' : '';
+      document.getElementById('modeDelete').className = newMode === 'delete' ? 'primary' : '';
+      pendingEdgeVertex = null;
+    }
+
+    document.getElementById('modeVertex').onclick = () => setMode('vertex');
+    document.getElementById('modeEdge').onclick = () => setMode('edge');
+    document.getElementById('modeMove').onclick = () => setMode('move');
+    document.getElementById('modeDelete').onclick = () => setMode('delete');
+
+    document.getElementById('clearGraph').onclick = () => {
+      if (!confirm('Clear the current graph?')) return;
+      vertices = [];
+      edges = [];
+      nextVertexId = 1;
+      clearHighlights();
+      refreshSelectors();
+      render();
+      writeOutput('Graph cleared.');
+    };
+
+    document.getElementById('loadSample').onclick = () => {
+      loadSampleGraph();
+    };
+
+    imageInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = evt => {
+        bgImage.src = evt.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function svgPoint(evt) {
+      const pt = svg.createSVGPoint();
+      pt.x = evt.clientX;
+      pt.y = evt.clientY;
+      const transformed = pt.matrixTransform(svg.getScreenCTM().inverse());
+      return {x: transformed.x, y: transformed.y};
+    }
+
+    svg.addEventListener('mousedown', (evt) => {
+      const target = evt.target;
+      if (mode === 'vertex' && target === svg) {
+        const p = svgPoint(evt);
+        addVertex(p.x, p.y);
+      } else if (mode === 'move' && target.dataset.type === 'vertex') {
+        draggingId = Number(target.dataset.id);
+        const v = getVertex(draggingId);
+        const p = svgPoint(evt);
+        dragOffset = {x: p.x - v.x, y: p.y - v.y};
+      }
+    });
+
+    svg.addEventListener('mousemove', (evt) => {
+      if (mode === 'move' && draggingId !== null) {
+        const v = getVertex(draggingId);
+        if (!v) return;
+        const p = svgPoint(evt);
+        v.x = p.x - dragOffset.x;
+        v.y = p.y - dragOffset.y;
+        render();
+      }
+    });
+
+    svg.addEventListener('mouseup', () => {
+      draggingId = null;
+    });
+    svg.addEventListener('mouseleave', () => {
+      draggingId = null;
+    });
+
+    svg.addEventListener('click', (evt) => {
+      const target = evt.target;
+      if (target.dataset.type === 'vertex') {
+        const id = Number(target.dataset.id);
+        handleVertexClick(id);
+        return;
+      }
+      if (target.dataset.type === 'edgeLine' || target.dataset.type === 'edgeWeight') {
+        const index = Number(target.dataset.index);
+        handleEdgeClick(index);
+      }
+    });
+
+    function handleVertexClick(id) {
+      if (mode === 'edge') {
+        if (pendingEdgeVertex === null) {
+          pendingEdgeVertex = id;
+          writeOutput(`Selected vertex ${id}. Now click another vertex to create an edge.`);
+        } else if (pendingEdgeVertex === id) {
+          writeOutput('Self-loops are not allowed in this reference solution.');
+          pendingEdgeVertex = null;
+        } else {
+          const w = Number(weightInput.value);
+          if (!Number.isFinite(w) || w < 0) {
+            writeOutput('Please enter a valid nonnegative edge weight.');
+            return;
+          }
+          addOrUpdateEdge(pendingEdgeVertex, id, w);
+          pendingEdgeVertex = null;
+        }
+      } else if (mode === 'delete') {
+        deleteVertex(id);
+      }
+    }
+
+    function handleEdgeClick(index) {
+      if (mode === 'delete') {
+        edges.splice(index, 1);
+        clearHighlights();
+        refreshSelectors();
+        render();
+        writeOutput('Edge deleted.');
+      }
+    }
+
+    function addVertex(x, y) {
+      vertices.push({id: nextVertexId++, x, y});
+      clearHighlights();
+      refreshSelectors();
+      render();
+      writeOutput(`Added vertex ${vertices[vertices.length - 1].id}.`);
+    }
+
+    function addOrUpdateEdge(u, v, w) {
+      const a = Math.min(u, v);
+      const b = Math.max(u, v);
+      const existing = edges.find(e => e.u === a && e.v === b);
+      if (existing) {
+        existing.w = w;
+        writeOutput(`Updated weight of edge (${a}, ${b}) to ${w}.`);
+      } else {
+        edges.push({u: a, v: b, w});
+        writeOutput(`Added edge (${a}, ${b}) with weight ${w}.`);
+      }
+      clearHighlights();
+      render();
+    }
+
+    function deleteVertex(id) {
+      vertices = vertices.filter(v => v.id !== id);
+      edges = edges.filter(e => e.u !== id && e.v !== id);
+      clearHighlights();
+      refreshSelectors();
+      render();
+      writeOutput(`Deleted vertex ${id}.`);
+    }
+
+    function getVertex(id) {
+      return vertices.find(v => v.id === id);
+    }
+
+    function refreshSelectors() {
+      const ids = vertices.map(v => v.id).sort((a, b) => a - b);
+      const currentS = Number(startSelect.value);
+      const currentT = Number(endSelect.value);
+      startSelect.innerHTML = ids.map(id => `<option value="${id}">${id}</option>`).join('');
+      endSelect.innerHTML = ids.map(id => `<option value="${id}">${id}</option>`).join('');
+      if (ids.includes(currentS)) startSelect.value = String(currentS);
+      if (ids.includes(currentT)) endSelect.value = String(currentT);
+      if (ids.length && !startSelect.value) startSelect.value = String(ids[0]);
+      if (ids.length && !endSelect.value) endSelect.value = String(ids[ids.length - 1]);
+      updateStats();
+    }
+
+    function updateStats() {
+      const connected = vertices.length ? isConnectedIgnoringIsolated().connected : false;
+      stats.innerHTML = `Vertices: <b>${vertices.length}</b><br/>Edges: <b>${edges.length}</b><br/>Connected (ignoring isolated-only special cases): <b>${connected ? 'Yes' : 'No'}</b><br/>Weighted undirected graph: <b>Yes</b>`;
+    }
+
+    function clearHighlights() {
+      highlightedEdges = new Set();
+      edgeStyles = new Map();
+      highlightedVertices = new Map();
+    }
+
+    function render() {
+      svg.innerHTML = '';
+
+      // defs for arrow-like markers could be added later if needed.
+      edges.forEach((e, idx) => {
+        const v1 = getVertex(e.u);
+        const v2 = getVertex(e.v);
+        if (!v1 || !v2) return;
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', v1.x);
+        line.setAttribute('y1', v1.y);
+        line.setAttribute('x2', v2.x);
+        line.setAttribute('y2', v2.y);
+        line.setAttribute('stroke-width', edgeStyles.get(idx)?.width || 3);
+        line.setAttribute('stroke', edgeStyles.get(idx)?.color || 'var(--edge)');
+        line.setAttribute('dataset-index', idx);
+        line.dataset.type = 'edgeLine';
+        line.dataset.index = idx;
+        svg.appendChild(line);
+
+        const mx = (v1.x + v2.x) / 2;
+        const my = (v1.y + v2.y) / 2;
+        const weightBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        weightBg.setAttribute('x', mx - 14);
+        weightBg.setAttribute('y', my - 12);
+        weightBg.setAttribute('width', 28);
+        weightBg.setAttribute('height', 18);
+        weightBg.setAttribute('rx', 6);
+        weightBg.setAttribute('fill', 'white');
+        weightBg.setAttribute('opacity', '0.9');
+        svg.appendChild(weightBg);
+
+        const wt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        wt.setAttribute('x', mx);
+        wt.setAttribute('y', my + 1);
+        wt.setAttribute('text-anchor', 'middle');
+        wt.setAttribute('font-size', '12');
+        wt.setAttribute('fill', '#1f2937');
+        wt.textContent = e.w;
+        wt.dataset.type = 'edgeWeight';
+        wt.dataset.index = idx;
+        svg.appendChild(wt);
+      });
+
+      vertices.forEach(v => {
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', v.x);
+        circle.setAttribute('cy', v.y);
+        circle.setAttribute('r', 18);
+        circle.setAttribute('fill', highlightedVertices.get(v.id) || '#fefefe');
+        circle.setAttribute('stroke', '#111827');
+        circle.setAttribute('stroke-width', '2');
+        circle.dataset.type = 'vertex';
+        circle.dataset.id = v.id;
+        svg.appendChild(circle);
+
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', v.x);
+        text.setAttribute('y', v.y + 4);
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('font-size', '13');
+        text.setAttribute('font-weight', 'bold');
+        text.textContent = v.id;
+        text.dataset.type = 'vertex';
+        text.dataset.id = v.id;
+        svg.appendChild(text);
+      });
+
+      if (pendingEdgeVertex !== null) {
+        highlightedVertices.set(pendingEdgeVertex, '#dbeafe');
+      }
+
+      updateStats();
+    }
+
+    function writeOutput(text) {
+      output.textContent = text;
+    }
+
+    function buildAdj() {
+      const ids = vertices.map(v => v.id).sort((a, b) => a - b);
+      const adj = new Map(ids.map(id => [id, []]));
+      edges.forEach((e, idx) => {
+        if (!adj.has(e.u) || !adj.has(e.v)) return;
+        adj.get(e.u).push({to: e.v, w: e.w, idx});
+        adj.get(e.v).push({to: e.u, w: e.w, idx});
+      });
+      for (const [id, list] of adj.entries()) {
+        list.sort((a, b) => a.to - b.to || a.w - b.w || a.idx - b.idx);
+      }
+      return adj;
+    }
+
+    function requireVertices(minCount = 1) {
+      if (vertices.length < minCount) {
+        writeOutput(`Not enough vertices. Need at least ${minCount}.`);
+        return false;
+      }
+      return true;
+    }
+
+    function isConnectedIgnoringIsolated() {
+      const adj = buildAdj();
+      const ids = [...adj.keys()].sort((a,b)=>a-b);
+      const active = ids.filter(id => adj.get(id).length > 0);
+      if (active.length === 0) return {connected: true, component: []};
+      const start = active[0];
+      const seen = new Set([start]);
+      const q = [start];
+      while (q.length) {
+        const u = q.shift();
+        for (const {to} of adj.get(u)) {
+          if (!seen.has(to)) {
+            seen.add(to);
+            q.push(to);
+          }
+        }
+      }
+      return {connected: active.every(v => seen.has(v)), component: [...seen].sort((a,b)=>a-b)};
+    }
+
+    function bfs(start) {
+      const adj = buildAdj();
+      const seen = new Set([start]);
+      const parent = new Map([[start, null]]);
+      const order = [];
+      const treeEdges = [];
+      const q = [start];
+      while (q.length) {
+        const u = q.shift();
+        order.push(u);
+        for (const {to, idx} of adj.get(u) || []) {
+          if (!seen.has(to)) {
+            seen.add(to);
+            parent.set(to, u);
+            q.push(to);
+            treeEdges.push(idx);
+          }
+        }
+      }
+      return {order, parent, treeEdges};
+    }
+
+    function dfs(start) {
+      const adj = buildAdj();
+      const seen = new Set();
+      const parent = new Map([[start, null]]);
+      const order = [];
+      const treeEdges = [];
+      function visit(u) {
+        seen.add(u);
+        order.push(u);
+        for (const {to, idx} of adj.get(u) || []) {
+          if (!seen.has(to)) {
+            parent.set(to, u);
+            treeEdges.push(idx);
+            visit(to);
+          }
+        }
+      }
+      visit(start);
+      return {order, parent, treeEdges};
+    }
+
+    function dijkstra(start, end) {
+      const adj = buildAdj();
+      const ids = [...adj.keys()].sort((a,b)=>a-b);
+      const dist = new Map(ids.map(id => [id, Infinity]));
+      const parent = new Map(ids.map(id => [id, null]));
+      const used = new Set();
+      dist.set(start, 0);
+
+      while (used.size < ids.length) {
+        let u = null;
+        let best = Infinity;
+        for (const id of ids) {
+          const d = dist.get(id);
+          if (!used.has(id) && (u === null || d < best || (d === best && id < u))) {
+            best = d;
+            u = id;
+          }
+        }
+        if (u === null || best === Infinity) break;
+        used.add(u);
+        for (const {to, w} of adj.get(u)) {
+          const nd = dist.get(u) + w;
+          if (nd < dist.get(to) || (nd === dist.get(to) && u < (parent.get(to) ?? Infinity))) {
+            dist.set(to, nd);
+            parent.set(to, u);
+          }
+        }
+      }
+
+      const path = [];
+      if (dist.get(end) !== Infinity) {
+        let cur = end;
+        while (cur !== null) {
+          path.push(cur);
+          cur = parent.get(cur);
+        }
+        path.reverse();
+      }
+      return {dist, parent, path};
+    }
+
+    function kruskalMST() {
+      const ids = vertices.map(v => v.id).sort((a,b)=>a-b);
+      const parent = new Map(ids.map(id => [id, id]));
+      const rank = new Map(ids.map(id => [id, 0]));
+      const sorted = edges
+        .map((e, idx) => ({...e, idx}))
+        .sort((a,b) => a.w - b.w || a.u - b.u || a.v - b.v || a.idx - b.idx);
+
+      function find(x) {
+        if (parent.get(x) !== x) parent.set(x, find(parent.get(x)));
+        return parent.get(x);
+      }
+      function union(a, b) {
+        a = find(a); b = find(b);
+        if (a === b) return false;
+        if (rank.get(a) < rank.get(b)) [a, b] = [b, a];
+        parent.set(b, a);
+        if (rank.get(a) === rank.get(b)) rank.set(a, rank.get(a) + 1);
+        return true;
+      }
+
+      const chosen = [];
+      let total = 0;
+      for (const e of sorted) {
+        if (union(e.u, e.v)) {
+          chosen.push(e);
+          total += e.w;
+        }
+      }
+      const roots = new Set(ids.map(find));
+      return {chosen, total, connected: roots.size <= 1};
+    }
+
+    function eulerUndirected() {
+      if (!requireVertices(1)) return null;
+      const adj = buildAdj();
+      const ids = [...adj.keys()].sort((a,b)=>a-b);
+      const deg = new Map(ids.map(id => [id, adj.get(id).length]));
+      const nonZero = ids.filter(id => deg.get(id) > 0);
+      if (edges.length === 0) {
+        return {type: 'EULER_PATH', walk: vertices.length ? [vertices[0].id] : []};
+      }
+      const connectivity = isConnectedIgnoringIsolated();
+      if (!connectivity.connected) {
+        return {type: 'NONE', reason: 'Euler path/circuit does not exist because vertices with nonzero degree are not all in the same connected component.'};
+      }
+      const odd = ids.filter(id => deg.get(id) % 2 === 1);
+      if (!(odd.length === 0 || odd.length === 2)) {
+        return {type: 'NONE', reason: 'Euler path/circuit does not exist because the number of odd-degree vertices is not 0 or 2.'};
+      }
+      const start = odd.length === 2 ? odd[0] : nonZero[0];
+      const localAdj = new Map(ids.map(id => [id, []]));
+      edges.forEach((e, idx) => {
+        localAdj.get(e.u).push({to: e.v, idx});
+        localAdj.get(e.v).push({to: e.u, idx});
+      });
+      for (const [id, list] of localAdj.entries()) list.sort((a,b)=>a.to-b.to || a.idx-b.idx);
+      const usedEdge = new Set();
+      const stack = [start];
+      const circuit = [];
+      while (stack.length) {
+        const u = stack[stack.length - 1];
+        let next = null;
+        while (localAdj.get(u).length) {
+          const cand = localAdj.get(u).shift();
+          if (usedEdge.has(cand.idx)) continue;
+          next = cand;
+          break;
+        }
+        if (!next) {
+          circuit.push(u);
+          stack.pop();
+        } else {
+          usedEdge.add(next.idx);
+          stack.push(next.to);
+        }
+      }
+      circuit.reverse();
+      if (usedEdge.size !== edges.length) {
+        return {type: 'NONE', reason: 'Failed to construct a valid Euler walk covering every edge exactly once.'};
+      }
+      return {type: odd.length === 0 ? 'EULER_CIRCUIT' : 'EULER_PATH', walk: circuit};
+    }
+
+    function hamiltonPath() {
+      if (!requireVertices(1)) return null;
+      const n = vertices.length;
+      if (n > 12) {
+        return {type: 'NONE', reason: 'This reference solution only searches for Hamilton paths up to 12 vertices.'};
+      }
+      const adj = buildAdj();
+      const ids = [...adj.keys()].sort((a,b)=>a-b);
+      const index = new Map(ids.map((id, i) => [id, i]));
+      const can = Array.from({length: n}, () => Array(n).fill(false));
+      edges.forEach(e => {
+        const i = index.get(e.u), j = index.get(e.v);
+        can[i][j] = true;
+        can[j][i] = true;
+      });
+      const full = (1 << n) - 1;
+      const memo = new Map();
+      const parent = new Map();
+      function solve(mask, last) {
+        const key = `${mask}|${last}`;
+        if (memo.has(key)) return memo.get(key);
+        if (mask === (1 << last)) return true;
+        let ok = false;
+        for (let prev = 0; prev < n; prev++) {
+          if (prev === last) continue;
+          if (!(mask & (1 << prev))) continue;
+          if (!can[prev][last]) continue;
+          if (solve(mask ^ (1 << last), prev)) {
+            parent.set(key, prev);
+            ok = true;
+            break;
+          }
+        }
+        memo.set(key, ok);
+        return ok;
+      }
+      for (let last = 0; last < n; last++) {
+        if (solve(full, last)) {
+          const path = [];
+          let mask = full;
+          let cur = last;
+          while (true) {
+            path.push(ids[cur]);
+            const key = `${mask}|${cur}`;
+            if (!parent.has(key)) break;
+            const prev = parent.get(key);
+            mask ^= (1 << cur);
+            cur = prev;
+          }
+          path.reverse();
+          return {type: 'HAMILTON_PATH', path};
+        }
+      }
+      return {type: 'NONE', reason: 'No Hamilton path was found.'};
+    }
+
+    function pathEdgeIndices(path) {
+      const result = [];
+      for (let i = 0; i + 1 < path.length; i++) {
+        const a = Math.min(path[i], path[i+1]);
+        const b = Math.max(path[i], path[i+1]);
+        const idx = edges.findIndex(e => e.u === a && e.v === b);
+        if (idx >= 0) result.push(idx);
+      }
+      return result;
+    }
+
+    function colorEdges(indices, color, width = 6) {
+      indices.forEach(idx => edgeStyles.set(idx, {color, width}));
+    }
+
+    function runAlgo(name) {
+      clearHighlights();
+      if (!requireVertices(1)) return;
+      const start = Number(startSelect.value);
+      const end = Number(endSelect.value);
+      if (!Number.isInteger(start) || !getVertex(start)) {
+        writeOutput('Please select a valid start vertex.');
+        return;
+      }
+
+      if (name === 'bfs') {
+        const res = bfs(start);
+        colorEdges(res.treeEdges, 'var(--tree)', 6);
+        highlightedVertices.set(start, '#dbeafe');
+        render();
+        writeOutput(`BFS from ${start}\nTraversal order: ${res.order.join(' -> ')}\nParent edges: ${res.treeEdges.map(i => `(${edges[i].u},${edges[i].v})`).join(', ') || 'None'}`);
+        return;
+      }
+
+      if (name === 'dfs') {
+        const res = dfs(start);
+        colorEdges(res.treeEdges, 'var(--tree)', 6);
+        highlightedVertices.set(start, '#dbeafe');
+        render();
+        writeOutput(`DFS from ${start}\nTraversal order: ${res.order.join(' -> ')}\nTree edges: ${res.treeEdges.map(i => `(${edges[i].u},${edges[i].v})`).join(', ') || 'None'}`);
+        return;
+      }
+
+      if (name === 'shortest') {
+        if (!Number.isInteger(end) || !getVertex(end)) {
+          writeOutput('Shortest path requires a valid destination vertex.');
+          return;
+        }
+        const res = dijkstra(start, end);
+        if (!res.path.length) {
+          render();
+          writeOutput(`No path exists from ${start} to ${end}.`);
+          return;
+        }
+        const idxs = pathEdgeIndices(res.path);
+        colorEdges(idxs, 'var(--path)', 7);
+        highlightedVertices.set(start, '#dbeafe');
+        highlightedVertices.set(end, '#fde68a');
+        render();
+        writeOutput(`Shortest path from ${start} to ${end}\nDistance: ${res.dist.get(end)}\nPath: ${res.path.join(' -> ')}`);
+        return;
+      }
+
+      if (name === 'mst') {
+        if (edges.length === 0) {
+          writeOutput('MST requires at least one edge.');
+          render();
+          return;
+        }
+        const res = kruskalMST();
+        colorEdges(res.chosen.map(e => e.idx), 'var(--tree)', 7);
+        render();
+        const list = res.chosen.map(e => `(${e.u}, ${e.v}, w=${e.w})`).join(', ');
+        const prefix = res.connected ? 'Minimum Spanning Tree' : 'Minimum Spanning Forest';
+        writeOutput(`${prefix}\nTotal weight: ${res.total}\nEdges: ${list || 'None'}${res.connected ? '' : '\nNote: the graph is disconnected, so a spanning tree does not exist.'}`);
+        return;
+      }
+
+      if (name === 'euler') {
+        const res = eulerUndirected();
+        if (!res) return;
+        if (res.type === 'NONE') {
+          render();
+          writeOutput(res.reason);
+          return;
+        }
+        const idxs = pathEdgeIndices(res.walk);
+        colorEdges(idxs, 'var(--highlight)', 7);
+        render();
+        writeOutput(`${res.type}\nWalk: ${res.walk.join(' -> ')}`);
+        return;
+      }
+
+      if (name === 'hamilton') {
+        const res = hamiltonPath();
+        if (!res) return;
+        if (res.type === 'NONE') {
+          render();
+          writeOutput(res.reason);
+          return;
+        }
+        const idxs = pathEdgeIndices(res.path);
+        colorEdges(idxs, 'var(--highlight)', 7);
+        render();
+        writeOutput(`Hamilton path found\nPath: ${res.path.join(' -> ')}`);
+        return;
+      }
+    }
+
+    document.querySelectorAll('.algoBtn').forEach(btn => {
+      btn.addEventListener('click', () => runAlgo(btn.dataset.algo));
+    });
+
+    function loadSampleGraph() {
+      vertices = [
+        {id: 1, x: 150, y: 120},
+        {id: 2, x: 340, y: 90},
+        {id: 3, x: 550, y: 130},
+        {id: 4, x: 270, y: 280},
+        {id: 5, x: 470, y: 310},
+        {id: 6, x: 720, y: 220}
+      ];
+      nextVertexId = 7;
+      edges = [
+        {u:1, v:2, w:2},
+        {u:2, v:3, w:3},
+        {u:1, v:4, w:4},
+        {u:2, v:4, w:1},
+        {u:2, v:5, w:5},
+        {u:3, v:5, w:2},
+        {u:4, v:5, w:3},
+        {u:3, v:6, w:4},
+        {u:5, v:6, w:1}
+      ];
+      clearHighlights();
+      refreshSelectors();
+      render();
+      writeOutput('Sample graph loaded.');
+    }
+
+    loadSampleGraph();
+    setMode('vertex');
+    refreshSelectors();
+    render();
+  </script>
+</body>
+</html>
+graph_solver_reference_solution.html
+Đã thu gọn bảng chi tiết.
